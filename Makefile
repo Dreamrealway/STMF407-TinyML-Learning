@@ -13,9 +13,13 @@ TARGET = STM32F407ZGT6
 # building variables
 ######################################
 # debug build?
-DEBUG = 1
+DEBUG ?= 0
+
 # optimization
-OPT = -Og
+OPT = -Os # 为体积优化, -Os 对 -g 不敏感
+ifeq ($(DEBUG), 1)
+OPT := -O0
+endif
 
 
 #######################################
@@ -23,6 +27,11 @@ OPT = -Og
 #######################################
 # Build path
 BUILD_DIR = build
+
+# third party paths
+## TensorFlow Lite Micro 相关路径
+C_TFLM = ../tflite-micro
+C_TFLM_FLATBUFFERS_INCLUDE = $(C_TFLM)/tensorflow/lite/micro/tools/make/downloads/flatbuffers/include
 
 ######################################
 # source
@@ -153,14 +162,14 @@ C_INCLUDES =  \
 -IHARDWARE/TOUCH \
 -IHARDWARE/SRAM \
 -IHARDWARE/TINYML \
--I../tflite-micro \
--I../tflite-micro/tensorflow/lite/micro/tools/make/downloads/flatbuffers/include \
+-I$(C_TFLM) \
+-I$(C_TFLM_FLATBUFFERS_INCLUDE) \
 
 
 # compile gcc flags
 ASFLAGS = $(MCU) $(AS_DEFS) $(AS_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
 
-CFLAGS += $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections # -DTF_LITE_STATIC_MEMORY TFLM 推荐的宏 千万不要加
+CFLAGS += $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
 
 CXXFLAGS += -std=gnu++17 -fno-rtti -fno-exceptions -fno-threadsafe-statics 
 
@@ -196,37 +205,35 @@ all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET
 # build the application
 #######################################
 # list of objects
-OBJECTS = $(addprefix $(BUILD_DIR)/,$(notdir $(C_SOURCES:.c=.o)))
-vpath %.c $(sort $(dir $(C_SOURCES)))
-# list of ASM program objects
-OBJECTS += $(addprefix $(BUILD_DIR)/,$(notdir $(ASM_SOURCES:.s=.o)))
-vpath %.s $(sort $(dir $(ASM_SOURCES)))
-# list of C++ program objects
-OBJECTS += $(addprefix $(BUILD_DIR)/,$(notdir $(CPP_SOURCES:.cpp=.o)))
-vpath %.cpp $(sort $(dir $(CPP_SOURCES)))
+OBJECTS = $(addprefix $(BUILD_DIR)/, $(C_SOURCES:.c=.o))
+OBJECTS += $(addprefix $(BUILD_DIR)/, $(ASM_SOURCES:.s=.o))
+OBJECTS += $(addprefix $(BUILD_DIR)/, $(CPP_SOURCES:.cpp=.o))
 
-$(BUILD_DIR)/%.o: %.c Makefile | $(BUILD_DIR) 
-	$(CC) -c $(CFLAGS) -Wa,-a,-ad,-alms=$(BUILD_DIR)/$(notdir $(<:.c=.lst)) $< -o $@
+DEPS := $(OBJECTS:.o=.d)
 
-$(BUILD_DIR)/%.o: %.s Makefile | $(BUILD_DIR)
+# ---------------- 编译规则 ----------------
+$(BUILD_DIR)/%.o: %.c Makefile
+	@mkdir -p $(@D)
+	$(CC) -c $(CFLAGS) -Wa,-a,-ad,-alms=$(@:%.o=%.lst) $< -o $@
+
+$(BUILD_DIR)/%.o: %.s Makefile
+	@mkdir -p $(@D)
 	$(AS) -c $(CFLAGS) $< -o $@
 
-# C++ 编译规则
-$(BUILD_DIR)/%.o: %.cpp Makefile | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
 	$(CXX) -c $(CXXFLAGS) $(CFLAGS) $< -o $@
 
+# ---------------- 链接与产物 ----------------
 $(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) Makefile
 	$(CXX) $(OBJECTS) $(LDFLAGS) -o $@
 	$(SZ) $@
 
-$(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf | $(BUILD_DIR)
+$(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf | $(@D)
 	$(HEX) $< $@
-	
-$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf | $(BUILD_DIR)
+
+$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf | $(@D)
 	$(BIN) $< $@	
-	
-$(BUILD_DIR):
-	mkdir -p $@		
 
 #######################################
 # clean up
@@ -237,8 +244,7 @@ clean:
 #######################################
 # dependencies
 #######################################
--include $(wildcard $(BUILD_DIR)/*.d)
-
+-include $(DEPS)
 
 flash: all
 	openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program $(BUILD_DIR)/$(TARGET).elf verify reset exit"
