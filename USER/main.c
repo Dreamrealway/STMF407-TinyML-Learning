@@ -5,10 +5,11 @@
 #include "led.h"
 #include "key.h"
 #include "lcd.h"
-#include "usmart.h"
 #include "touch.h"
 #include "sram.h"
 #include "tinyml.h"
+#include "FreeRTOS.h"
+#include "task.h"
 /************************************************
  ALIENTEK 探索者STM32F407开发板 实验28
  触摸屏实验-HAL库函数版
@@ -133,7 +134,7 @@ void TP_Buf_Show_28x28(int8_t *q_input, u16 x0, u16 y0)
 //5个触控点的颜色(电容触摸屏用)												 
 const u16 POINT_COLOR_TBL[5]={RED,GREEN,BLUE,BROWN,GRED};  
 //电容触摸屏测试函数
-void ctp_test(void)
+void ctp_test_task(void *pvParameters)
 {
 	u8 t=0;
 	u8 i=0;	
@@ -222,20 +223,50 @@ void ctp_test(void)
 	}	
 }
 
+static StaticTask_t xIdleTaskTCB;
+static StackType_t uxIdleTaskStack[configMINIMAL_STACK_SIZE];
+
+void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
+                                   StackType_t **ppxIdleTaskStackBuffer,
+                                   uint32_t *pulIdleTaskStackSize)
+{
+    *ppxIdleTaskTCBBuffer = &xIdleTaskTCB;
+    *ppxIdleTaskStackBuffer = uxIdleTaskStack;
+    *pulIdleTaskStackSize = configMINIMAL_STACK_SIZE;
+}
+
+#if (configUSE_TIMERS == 1)
+static StaticTask_t xTimerTaskTCB;
+static StackType_t uxTimerTaskStack[configTIMER_TASK_STACK_DEPTH];
+
+void vApplicationGetTimerTaskMemory(StaticTask_t **ppxTimerTaskTCBBuffer,
+                                    StackType_t **ppxTimerTaskStackBuffer,
+                                    uint32_t *pulTimerTaskStackSize)
+{
+    *ppxTimerTaskTCBBuffer = &xTimerTaskTCB;
+    *ppxTimerTaskStackBuffer = uxTimerTaskStack;
+    *pulTimerTaskStackSize = configTIMER_TASK_STACK_DEPTH;
+}
+#endif
+
+// 静态任务需要的栈和 TCB
+#define CTP_TASK_STACK_SIZE  512   // 单位是 word，512 * 4 = 2KB
+static StackType_t ctp_task_stack[CTP_TASK_STACK_SIZE];
+static StaticTask_t ctp_task_tcb;
+
 int main(void)
 { 
-	
     HAL_Init();                   	//初始化HAL库    
+	HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);//设置系统中断优先级分组4
     Stm32_Clock_Init(336,8,2,7);  	//设置时钟,168Mhz
 	delay_init(168);               	//初始化延时函数
 	uart_init(115200);             	//初始化USART
-	usmart_dev.init(84); 		    //初始化USMART
 	LED_Init();						//初始化LED	
 	KEY_Init();						//初始化KEY
  	LCD_Init();           			//初始化LCD
 	tp_dev.init();				    //触摸屏初始化 
 	SRAM_Init();					//初始化外部SRAM 
-
+	
 	TP_BUF_CLEAR();                 // 手动清零位图（外部 SRAM 上电内容随机）
 	
   	POINT_COLOR=RED;
@@ -247,5 +278,22 @@ int main(void)
 	LCD_ShowString(30,170,240,16,16,(u8*)"KEY1:TEST TINYML AND CLEAN");
 	delay_ms(1000);	
 
-	if(tp_dev.touchtype&0X80) ctp_test(); //电容屏测试
+	if (tp_dev.touchtype & 0x80)
+    {
+        // 静态创建任务
+        TaskHandle_t ctp_task_handle = xTaskCreateStatic(
+            ctp_test_task,              // 任务函数
+            "ctp_test",                 // 任务名
+            CTP_TASK_STACK_SIZE,        // 栈大小（word 数）
+            NULL,                       // 参数
+            2,                          // 优先级
+            ctp_task_stack,             // 栈缓冲区
+            &ctp_task_tcb               // TCB 缓冲区
+        );
+        configASSERT(ctp_task_handle != NULL);
+    }
+
+    vTaskStartScheduler();  // 启动调度器，永不返回
+
+	while (1) {}            // 正常情况下不会执行到这里
 }

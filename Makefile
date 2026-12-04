@@ -33,6 +33,12 @@ BUILD_DIR = build
 C_TFLM = ../tflite-micro
 C_TFLM_FLATBUFFERS_INCLUDE = $(C_TFLM)/tensorflow/lite/micro/tools/make/downloads/flatbuffers/include
 
+## FreeRTOS 相关路径
+FreeRTOS_PATH = ./SYSTEM/FreeRTOS/
+FreeRTOS_INCLUDE = $(FreeRTOS_PATH)/include
+FreeRTOS_PORTABLE_PATH = $(FreeRTOS_PATH)/portable
+FreeRTOS_HEAP= $(FreeRTOS_PATH)/MemMang
+
 ######################################
 # source
 ######################################
@@ -42,9 +48,6 @@ USER/main.c \
 USER/stm32f4xx_it.c \
 USER/stm32f4xx_hal_msp.c \
 USER/system_stm32f4xx.c \
-USMART/usmart_config.c \
-USMART/usmart_str.c \
-USMART/usmart.c \
 SYSTEM/delay/delay.c \
 SYSTEM/sys/sys.c \
 SYSTEM/sys/sys_asm.c \
@@ -81,7 +84,17 @@ HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim_ex.c \
 HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_uart.c \
 HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_spi.c \
 HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_sram.c \
-HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_ll_fsmc.c
+HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_ll_fsmc.c \
+$(FreeRTOS_PATH)/portable/port.c \
+$(FreeRTOS_PATH)/tasks.c \
+$(FreeRTOS_PATH)/list.c \
+$(FreeRTOS_PATH)/timers.c \
+$(FreeRTOS_PATH)/queue.c \
+$(FreeRTOS_PATH)/stream_buffer.c \
+$(FreeRTOS_PATH)/event_groups.c \
+$(FreeRTOS_PATH)/croutine.c \
+$(FreeRTOS_HEAP)/heap_5.c \
+
 
 # C++ 源文件
 CPP_SOURCES = \
@@ -150,7 +163,6 @@ C_INCLUDES =  \
 -IHALLIB/STM32F4xx_HAL_Driver/Inc \
 -IHALLIB/STM32F4xx_HAL_Driver/Inc/Legacy \
 -ICORE \
--IUSMART \
 -ISYSTEM/delay \
 -ISYSTEM/sys \
 -ISYSTEM/usart \
@@ -164,6 +176,9 @@ C_INCLUDES =  \
 -IHARDWARE/TINYML \
 -I$(C_TFLM) \
 -I$(C_TFLM_FLATBUFFERS_INCLUDE) \
+-I$(FreeRTOS_PATH) \
+-I$(FreeRTOS_PORTABLE_PATH) \
+-I$(FreeRTOS_INCLUDE) \
 
 
 # compile gcc flags
