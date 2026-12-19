@@ -3,6 +3,8 @@
 #include "font.h" 
 #include "usart.h"	 
 #include "delay.h"	 
+#include "FreeRTOS.h"
+#include "semphr.h" // lcd 的互斥锁
 //////////////////////////////////////////////////////////////////////////////////	 
 //本程序只供学习使用，未经作者许可，不得用于其它任何用途
 //ALIENTEK STM32开发板
@@ -26,6 +28,24 @@
 //1，修改FSMC速度，兼容7789显示OV2640数据
 //2，解决因NT5510 ID读取（发送C501指令）导致SSD1963误触发软件复位进而读取不到ID问题，加延时解决
 //////////////////////////////////////////////////////////////////////////////////	 
+static SemaphoreHandle_t lcd_mutex = NULL;
+static StaticSemaphore_t lcd_mutex_buf;   // 静态缓冲区
+
+void lcd_lock_init(void)
+{
+    lcd_mutex = xSemaphoreCreateMutexStatic(&lcd_mutex_buf);
+    configASSERT(lcd_mutex != NULL);
+}
+
+void lcd_lock(void)
+{
+    xSemaphoreTake(lcd_mutex, portMAX_DELAY);
+}
+
+void lcd_unlock(void)
+{
+    xSemaphoreGive(lcd_mutex);
+}
 
 SRAM_HandleTypeDef TFTSRAM_Handler;    //SRAM句柄(用于控制LCD)
 

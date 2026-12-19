@@ -26,6 +26,9 @@
 //1，修改FSMC速度，兼容7789显示OV2640数据
 //2，解决因NT5510 ID读取（发送C501指令）导致SSD1963误触发软件复位进而读取不到ID问题，加延时解决
 //////////////////////////////////////////////////////////////////////////////////	 
+void lcd_lock_init(void);
+void lcd_lock(void);
+void lcd_unlock(void);
 
 extern SRAM_HandleTypeDef TFTSRAM_Handler;    //SRAM句柄(用于控制LCD)
 

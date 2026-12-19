@@ -125,7 +125,7 @@ void UsageFault_Handler(void)
   * @param  None
   * @retval None
   */
-void SVC_Handler(void)
+__weak void SVC_Handler(void)
 {
 }
 
@@ -143,18 +143,25 @@ void DebugMon_Handler(void)
   * @param  None
   * @retval None
   */
-void PendSV_Handler(void)
+__weak void PendSV_Handler(void)
 {
 }
 
 /**
-  * @brief  This function handles SysTick Handler.
-  * @param  None
-  * @retval None
+  * @brief This function handles System tick timer.
   */
+#include "FreeRTOS.h"
+#include "task.h"
+extern void xPortSysTickHandler( void );
 void SysTick_Handler(void)
 {
-  HAL_IncTick();
+  #if (INCLUDE_xTaskGetSchedulerState == 1 )
+  if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) {
+  #endif /* INCLUDE_xTaskGetSchedulerState */
+  xPortSysTickHandler();
+  #if (INCLUDE_xTaskGetSchedulerState == 1 )
+  }
+  #endif /* INCLUDE_xTaskGetSchedulerState */
 }
 
 /******************************************************************************/

@@ -13,9 +13,13 @@ TARGET = STM32F407ZGT6
 # building variables
 ######################################
 # debug build?
-DEBUG = 1
+DEBUG ?= 0
+
 # optimization
-OPT = -Og
+OPT = -Os # 为体积优化, -Os 对 -g 不敏感
+ifeq ($(DEBUG), 1)
+OPT := -O0
+endif
 
 
 #######################################
@@ -23,6 +27,17 @@ OPT = -Og
 #######################################
 # Build path
 BUILD_DIR = build
+
+# third party paths
+## TensorFlow Lite Micro 相关路径
+C_TFLM = ../tflite-micro
+C_TFLM_FLATBUFFERS_INCLUDE = $(C_TFLM)/tensorflow/lite/micro/tools/make/downloads/flatbuffers/include
+
+## FreeRTOS 相关路径
+FreeRTOS_PATH = ./SYSTEM/FreeRTOS/
+FreeRTOS_INCLUDE = $(FreeRTOS_PATH)/include
+FreeRTOS_PORTABLE_PATH = $(FreeRTOS_PATH)/portable
+FreeRTOS_HEAP= $(FreeRTOS_PATH)/MemMang
 
 ######################################
 # source
@@ -33,9 +48,6 @@ USER/main.c \
 USER/stm32f4xx_it.c \
 USER/stm32f4xx_hal_msp.c \
 USER/system_stm32f4xx.c \
-USMART/usmart_config.c \
-USMART/usmart_str.c \
-USMART/usmart.c \
 SYSTEM/delay/delay.c \
 SYSTEM/sys/sys.c \
 SYSTEM/sys/sys_asm.c \
@@ -71,7 +83,20 @@ HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim_ex.c \
 HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_uart.c \
 HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_spi.c \
 HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_sram.c \
-HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_ll_fsmc.c
+HALLIB/STM32F4xx_HAL_Driver/Src/stm32f4xx_ll_fsmc.c \
+$(FreeRTOS_PATH)/portable/port.c \
+$(FreeRTOS_PATH)/tasks.c \
+$(FreeRTOS_PATH)/list.c \
+$(FreeRTOS_PATH)/timers.c \
+$(FreeRTOS_PATH)/queue.c \
+$(FreeRTOS_PATH)/stream_buffer.c \
+$(FreeRTOS_PATH)/event_groups.c \
+$(FreeRTOS_PATH)/croutine.c \
+$(FreeRTOS_HEAP)/heap_5.c \
+
+
+# C++ 源文件
+CPP_SOURCES = \
 
 
 # ASM sources
@@ -92,6 +117,7 @@ CC = $(GCC_PATH)/$(PREFIX)gcc
 AS = $(GCC_PATH)/$(PREFIX)gcc -x assembler-with-cpp
 CP = $(GCC_PATH)/$(PREFIX)objcopy
 SZ = $(GCC_PATH)/$(PREFIX)size
+CXX = $(GCC_PATH)/$(PREFIX)g++ # C++支持
 else
 CC = $(PREFIX)gcc
 AS = $(PREFIX)gcc -x assembler-with-cpp
@@ -135,7 +161,6 @@ C_INCLUDES =  \
 -IHALLIB/STM32F4xx_HAL_Driver/Inc \
 -IHALLIB/STM32F4xx_HAL_Driver/Inc/Legacy \
 -ICORE \
--IUSMART \
 -ISYSTEM/delay \
 -ISYSTEM/sys \
 -ISYSTEM/usart \
@@ -146,12 +171,20 @@ C_INCLUDES =  \
 -IHARDWARE/LED \
 -IHARDWARE/TOUCH \
 -IHARDWARE/SRAM \
+-IHARDWARE/TINYML \
+-I$(C_TFLM) \
+-I$(C_TFLM_FLATBUFFERS_INCLUDE) \
+-I$(FreeRTOS_PATH) \
+-I$(FreeRTOS_PORTABLE_PATH) \
+-I$(FreeRTOS_INCLUDE) \
 
 
 # compile gcc flags
 ASFLAGS = $(MCU) $(AS_DEFS) $(AS_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
 
 CFLAGS += $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
+
+CXXFLAGS += -std=gnu++17 -fno-rtti -fno-exceptions -fno-threadsafe-statics 
 
 ifeq ($(DEBUG), 1)
 CFLAGS += -g -gdwarf-2
@@ -169,9 +202,12 @@ CFLAGS += -MMD -MP -MF"$(@:%.o=%.d)"
 LDSCRIPT = STM32F407ZGTX_FLASH.ld
 
 # libraries
-LIBS = -lc -lm -lnosys 
+LIBS = -lc -lm 
+LIBS += 
+LIBS += 
+LIBS += -lstdc++ 
 LIBDIR = 
-LDFLAGS = $(MCU) -specs=nano.specs -T$(LDSCRIPT) $(LIBDIR) -u _printf_float $(LIBS) -Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref -Wl,--gc-sections
+LDFLAGS = $(MCU) -specs=nano.specs -specs=nosys.specs -T$(LDSCRIPT) $(LIBDIR) -u _printf_float $(LIBS) -Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref -Wl,--gc-sections
 
 # default action: build all
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
@@ -182,30 +218,35 @@ all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET
 # build the application
 #######################################
 # list of objects
-OBJECTS = $(addprefix $(BUILD_DIR)/,$(notdir $(C_SOURCES:.c=.o)))
-vpath %.c $(sort $(dir $(C_SOURCES)))
-# list of ASM program objects
-OBJECTS += $(addprefix $(BUILD_DIR)/,$(notdir $(ASM_SOURCES:.s=.o)))
-vpath %.s $(sort $(dir $(ASM_SOURCES)))
+OBJECTS = $(addprefix $(BUILD_DIR)/, $(C_SOURCES:.c=.o))
+OBJECTS += $(addprefix $(BUILD_DIR)/, $(ASM_SOURCES:.s=.o))
+OBJECTS += $(addprefix $(BUILD_DIR)/, $(CPP_SOURCES:.cpp=.o))
 
-$(BUILD_DIR)/%.o: %.c Makefile | $(BUILD_DIR) 
-	$(CC) -c $(CFLAGS) -Wa,-a,-ad,-alms=$(BUILD_DIR)/$(notdir $(<:.c=.lst)) $< -o $@
+DEPS := $(OBJECTS:.o=.d)
 
-$(BUILD_DIR)/%.o: %.s Makefile | $(BUILD_DIR)
+# ---------------- 编译规则 ----------------
+$(BUILD_DIR)/%.o: %.c Makefile
+	@mkdir -p $(@D)
+	$(CC) -c $(CFLAGS) -Wa,-a,-ad,-alms=$(@:%.o=%.lst) $< -o $@
+
+$(BUILD_DIR)/%.o: %.s Makefile
+	@mkdir -p $(@D)
 	$(AS) -c $(CFLAGS) $< -o $@
 
+$(BUILD_DIR)/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CXX) -c $(CXXFLAGS) $(CFLAGS) $< -o $@
+
+# ---------------- 链接与产物 ----------------
 $(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) Makefile
-	$(CC) $(OBJECTS) $(LDFLAGS) -o $@
+	$(CXX) $(OBJECTS) $(LDFLAGS) -o $@
 	$(SZ) $@
 
-$(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf | $(BUILD_DIR)
+$(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf | $(@D)
 	$(HEX) $< $@
-	
-$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf | $(BUILD_DIR)
+
+$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf | $(@D)
 	$(BIN) $< $@	
-	
-$(BUILD_DIR):
-	mkdir -p $@		
 
 #######################################
 # clean up
@@ -216,8 +257,7 @@ clean:
 #######################################
 # dependencies
 #######################################
--include $(wildcard $(BUILD_DIR)/*.d)
-
+-include $(DEPS)
 
 flash: all
 	openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program $(BUILD_DIR)/$(TARGET).elf verify reset exit"
