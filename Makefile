@@ -99,6 +99,7 @@ $(FreeRTOS_HEAP)/heap_5.c \
 # C++ 源文件
 CPP_SOURCES = \
 HARDWARE/TINYML/tinyml_infer.cpp \
+HARDWARE/TINYML/header.cpp \
 
 
 # ASM sources

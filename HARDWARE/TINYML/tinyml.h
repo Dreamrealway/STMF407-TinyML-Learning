@@ -52,4 +52,7 @@ void TP_Buf_To_28x28(int8_t *q_input);
 // tinyml_infer 函数
 extern int tinyml_predict(const int8_t *input, int8_t *output);
 
+// tinyml_train 函数
+extern int tinyml_train_step(const int8_t *input, int label, float lr, float *loss_out);
+
 #endif

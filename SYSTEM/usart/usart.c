@@ -6,9 +6,14 @@
 #endif
 
 //////////////////////////////////////////////////////////////////
-// printf 重定向（HAL 版，不用半主机）
+#if EN_USART1_RX
+u8 USART_RX_BUF[USART_REC_LEN];
+u16 USART_RX_STA = 0;
+
+// HAL 库的 UART 句柄（供 printf 和中断使用）
 UART_HandleTypeDef huart1;
 
+// printf 重定向（HAL 版，不用半主机）
 #if 1
 #include <stdio.h>
 #ifdef __GNUC__
@@ -20,14 +25,18 @@ int fputc(int ch, FILE *f)
     HAL_UART_Transmit(&huart1, (uint8_t *)&ch, 1, 0xFFFF);
     return ch;
 }
+
+#include <unistd.h>
+__attribute__((weak)) int _write(int file, char *ptr, int len)
+{
+    int DataIdx;
+    for (DataIdx = 0; DataIdx < len; DataIdx++)
+    {
+        __io_putchar(*ptr++);
+    }
+    return len;
+}
 #endif
-
-#if EN_USART1_RX
-u8 USART_RX_BUF[USART_REC_LEN];
-u16 USART_RX_STA = 0;
-
-// HAL 库的 UART 句柄（供 printf 和中断使用）
-UART_HandleTypeDef huart1;
 
 // 接收单字节用的临时变量
 static uint8_t rx_byte;
@@ -59,6 +68,7 @@ void uart_init(u32 bound)
     huart1.Init.Mode         = UART_MODE_TX_RX;
     huart1.Init.HwFlowCtl    = UART_HWCONTROL_NONE;
     huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+
     HAL_UART_Init(&huart1);
 
 #if EN_USART1_RX
